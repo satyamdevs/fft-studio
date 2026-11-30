@@ -23,6 +23,7 @@ export function ShaderField({ bandsRef, levelsRef, numBands, running }: Props) {
         const THREE = await import('three');
         if (disposed || !mountRef.current) return;
         const mount = mountRef.current;
+        const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
         const scene = new THREE.Scene();
         scene.background = new THREE.Color(0x070b16);
@@ -153,7 +154,7 @@ export function ShaderField({ bandsRef, levelsRef, numBands, running }: Props) {
         const render = () => {
           raf = requestAnimationFrame(render);
           const now = performance.now();
-          uniforms.uTime.value = (now - start) / 1000;
+          uniforms.uTime.value = reduceMotion ? 0 : (now - start) / 1000;
 
           const bands = bandsRef.current;
           for (let i = 0; i < 32; i++) bandUniform[i] = bands[i] ?? 0;

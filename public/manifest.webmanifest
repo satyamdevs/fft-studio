@@ -1,0 +1,18 @@
+{
+  "name": "FFT Studio",
+  "short_name": "FFT Studio",
+  "description": "Real-time audio visualizer and DSP playground",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#070b16",
+  "theme_color": "#070b16",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
