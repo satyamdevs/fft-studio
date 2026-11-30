@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { AudioEngine, type SourceKind } from './audio/AudioEngine';
 import { deletePreset, loadPresets, savePreset, type Preset } from './audio/presets';
 import { useAudioAnalyzer, type AnalyzerMode } from './hooks/useAudioAnalyzer';
@@ -8,6 +8,12 @@ import { Bars } from './visuals/Bars';
 import { Waveform } from './visuals/Waveform';
 import { Radial } from './visuals/Radial';
 import './App.css';
+
+const ShaderField = lazy(() =>
+  import('./visuals/ShaderField').then((m) => ({ default: m.ShaderField })),
+);
+
+type ViewKind = 'canvas' | 'shader';
 
 export default function App() {
   const engineRef = useRef<AudioEngine | null>(null);
@@ -27,6 +33,7 @@ export default function App() {
   const [mode, setMode] = useState<AnalyzerMode>('byte');
   const [presets, setPresets] = useState<Preset[]>(() => loadPresets());
   const [micError, setMicError] = useState<string | null>(null);
+  const [view, setView] = useState<ViewKind>('canvas');
 
   const getEngine = (): AudioEngine => {
     if (!engineRef.current) {
@@ -83,6 +90,11 @@ export default function App() {
     }
   };
 
+  const changeView = (v: ViewKind) => {
+    if (rec.recording) rec.stop();
+    setView(v);
+  };
+
   const applyPreset = (pr: Preset) => {
     setFftSize(pr.fftSize);
     setSmoothing(pr.smoothing);
@@ -104,7 +116,7 @@ export default function App() {
     <div className="app">
       <header>
         <h1>FFT Studio</h1>
-        <p>Web Audio FFT → log bands → smoothed visuals. DSP playground: filter, dB, presets, record.</p>
+        <p>Web Audio FFT → log bands → smoothed visuals. DSP playground + Canvas2D / GLSL particle field.</p>
       </header>
 
       {!started ? (
@@ -174,6 +186,20 @@ export default function App() {
             onDeletePreset={(name) => setPresets(deletePreset(name))}
           />
 
+          <div className="controls">
+            <div className="row">
+              <span className="label">Visual</span>
+              <div className="btn-group">
+                <button className={view === 'canvas' ? 'active' : ''} onClick={() => changeView('canvas')}>
+                  2D
+                </button>
+                <button className={view === 'shader' ? 'active' : ''} onClick={() => changeView('shader')}>
+                  Shader field
+                </button>
+              </div>
+            </div>
+          </div>
+
           <div className="stats">
             <div>Bass <b>{stats.bass}</b></div>
             <div>Mid <b>{stats.mid}</b></div>
@@ -184,36 +210,54 @@ export default function App() {
             <div>Mode <b>{mode}</b></div>
           </div>
 
-          <div className="controls">
-            <div className="row">
-              <span className="label">Record bars</span>
-              {!rec.recording ? (
-                <button onClick={rec.start}>● Rec</button>
-              ) : (
-                <button onClick={rec.stop}>■ Stop</button>
-              )}
-              {rec.blobUrl && (
-                <a href={rec.blobUrl} download="fft-bars.webm">
-                  Download webm
-                </a>
-              )}
+          {view === 'canvas' && (
+            <div className="controls">
+              <div className="row">
+                <span className="label">Record bars</span>
+                {!rec.recording ? (
+                  <button onClick={rec.start}>● Rec</button>
+                ) : (
+                  <button onClick={rec.stop}>■ Stop</button>
+                )}
+                {rec.blobUrl && (
+                  <a href={rec.blobUrl} download="fft-bars.webm">
+                    Download webm
+                  </a>
+                )}
+              </div>
+              {rec.error && <div className="error">{rec.error}</div>}
             </div>
-            {rec.error && <div className="error">{rec.error}</div>}
-          </div>
+          )}
 
           <main className="viz-grid">
-            <section>
-              <h2>Log bars (32)</h2>
-              <Bars bandsRef={bandsRef} numBands={numBands} running={started} canvasRef={barsCanvasRef} />
-            </section>
-            <section>
-              <h2>Radial + beat</h2>
-              <Radial bandsRef={bandsRef} levelsRef={levelsRef} numBands={numBands} running={started} />
-            </section>
-            <section className="wide">
-              <h2>Waveform (time domain)</h2>
-              <Waveform waveRef={waveRef} running={started} />
-            </section>
+            {view === 'canvas' ? (
+              <>
+                <section>
+                  <h2>Log bars (32)</h2>
+                  <Bars bandsRef={bandsRef} numBands={numBands} running={started} canvasRef={barsCanvasRef} />
+                </section>
+                <section>
+                  <h2>Radial + beat</h2>
+                  <Radial bandsRef={bandsRef} levelsRef={levelsRef} numBands={numBands} running={started} />
+                </section>
+                <section className="wide">
+                  <h2>Waveform (time domain)</h2>
+                  <Waveform waveRef={waveRef} running={started} />
+                </section>
+              </>
+            ) : (
+              <section className="wide">
+                <h2>GLSL particle field — 6000 points, auto-degrade under 30fps</h2>
+                <Suspense fallback={<div className="hint">Loading shader…</div>}>
+                  <ShaderField
+                    bandsRef={bandsRef}
+                    levelsRef={levelsRef}
+                    numBands={numBands}
+                    running={started}
+                  />
+                </Suspense>
+              </section>
+            )}
           </main>
         </>
       )}
